@@ -6,7 +6,6 @@ import re
 import sys
 from queue import Queue
 import threading
-import time
 
 from utils import is_already_running
 from utils import timestamp
