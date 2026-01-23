@@ -1,10 +1,13 @@
+import threading
+
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from dotenv import load_dotenv
 import os
 import re
 import sys
-from utils import is_already_running
+from utils import is_already_running, timestamp
+from process import process_query
 
 # .env 파일에서 토큰 읽기
 load_dotenv()
@@ -22,12 +25,19 @@ app = App(token=SLACK_BOT_TOKEN)
 def handle_echo(ack, say, command):
     ack()
     text = command.get("text")
+    channel_id = command["channel_id"]
 
     match = re.search(r"result\s+(test|prod)\s+id=(\d+)", text)
     if match:
         env_value = match.group(1)
         id_value = match.group(2)
-        say(channel=command["channel_id"], text=f"env={env_value} id={id_value}")
+        slack_th = say(channel=channel_id, text=f"env={env_value} id={id_value}")
+
+        say(channel=channel_id, text=f"📅 현재 시각: {timestamp()}", thread_ts=slack_th["ts"])
+        threading.Thread(
+            target=process_query,
+            args=(say, env_value, id_value, channel_id, slack_th)
+        ).start()
     else:
         say(channel=command["channel_id"], text="⚠️ 올바른 형식이 아닙니다.")
 

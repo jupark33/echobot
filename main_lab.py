@@ -4,21 +4,22 @@ from dotenv import load_dotenv
 import os
 import re
 import sys
+from queue import Queue
 import threading
 import time
-from datetime import datetime
-from queue import Queue
+
 from utils import is_already_running
+from utils import timestamp
+from db_query import fake_db_query
 
 # .env 파일에서 토큰 읽기
 load_dotenv()
 SLACK_BOT_TOKEN = os.environ["SLACK_BOT_TOKEN"]
 SLACK_APP_TOKEN = os.environ["SLACK_APP_TOKEN"]
-
 print(f'SLACK_BOT_TOKEN : {SLACK_BOT_TOKEN}')
 print(f'SLACK_APP_TOKEN : {SLACK_APP_TOKEN}')
 
-# App 초기화 (동기 버전)
+# App 초기화
 app = App(token=SLACK_BOT_TOKEN)
 
 # 동시 처리 제한 및 대기열
@@ -27,13 +28,6 @@ current_running = 0
 queue = Queue()
 lock = threading.Lock()
 
-def timestamp():
-    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
-def fake_db_query(env_value, id_value):
-    # DB 조회 시뮬레이션 (10초 소요)
-    time.sleep(10)
-    return f"env={env_value} id={id_value}"
 
 def process_query(env_value, id_value, channel_id, thread_ts, from_queue=False):
     global current_running
@@ -75,27 +69,20 @@ def process_query(env_value, id_value, channel_id, thread_ts, from_queue=False):
                     args=(next_env, next_id, next_channel, next_thread_ts, True)
                 ).start()
 
+
+# /echo 명령어 처리
 @app.command("/echo")
-def handle_echo(ack, respond, command):
+def handle_echo(ack, say, command):
     ack()
     text = command.get("text")
-    channel_id = command.get("channel_id")
-    channel_nm = command.get("channel_name")
     thread_ts = command.get("ts")
-    print(f'channel_id : {channel_id}')
-    print(f'channel_nm : {channel_nm}')
+    channel_id = command.get("channel_id")
 
     match = re.search(r"result\s+(test|prod)\s+id=(\d+)", text)
     if match:
         env_value = match.group(1)
         id_value = match.group(2)
-
-        # 요청 접수 메시지 (스레드에 출력)
-        app.client.chat_postMessage(
-            channel=channel_id,
-            text=f"[{timestamp()}] 요청 접수됨: env={env_value} id={id_value}",
-            thread_ts=thread_ts
-        )
+        say(channel=command["channel_id"], text=f"env={env_value} id={id_value}", thread_ts=thread_ts)
 
         with lock:
             if current_running >= MAX_CONCURRENT:
@@ -112,11 +99,8 @@ def handle_echo(ack, respond, command):
                     args=(env_value, id_value, channel_id, thread_ts, False)
                 ).start()
     else:
-        app.client.chat_postMessage(
-            channel=channel_id,
-            text="⚠️ 올바른 형식이 아닙니다. 예: /echo result test id=123 또는 /echo result prod id=123",
-            thread_ts=thread_ts
-        )
+        say(channel=command["channel_id"], text="⚠️ 올바른 형식이 아닙니다.", thread_ts=thread_ts)
+
 
 # 소켓 모드 실행
 if __name__ == "__main__":
@@ -125,5 +109,9 @@ if __name__ == "__main__":
         sys.exit(1)
     else:
         print("✅ main.py 실행 시작")
+        # 실제 프로그램 로직 작성
         handler = SocketModeHandler(app, SLACK_APP_TOKEN)
         handler.start()
+
+'''
+'''

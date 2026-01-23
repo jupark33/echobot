@@ -1,5 +1,6 @@
 import psutil
 import os
+from datetime import datetime
 
 
 def is_already_running():
@@ -15,3 +16,7 @@ def is_already_running():
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
     return False
+
+
+def timestamp():
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
