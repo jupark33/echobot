@@ -1,11 +1,11 @@
 import threading
-
+import queue
+import re
+import os
+import sys
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from dotenv import load_dotenv
-import os
-import re
-import sys
 from utils import is_already_running, timestamp
 from process import process_query
 
@@ -13,14 +13,37 @@ from process import process_query
 load_dotenv()
 SLACK_BOT_TOKEN = os.environ["SLACK_BOT_TOKEN"]
 SLACK_APP_TOKEN = os.environ["SLACK_APP_TOKEN"]
-print(f'SLACK_BOT_TOKEN : {SLACK_BOT_TOKEN}')
-print(f'SLACK_APP_TOKEN : {SLACK_APP_TOKEN}')
 
 # App 초기화
 app = App(token=SLACK_BOT_TOKEN)
 
+# 대기열 관리용 큐
+task_queue = queue.Queue()
 
-# /echo 명령어 처리
+
+''' 순서 보장 실행 결과
+ 1 54:42 ~ 54:53
+ 2 54:44 ~ 55:03
+ 3 54:45 ~ 55:14
+ 4 54:47 ~ 55:24
+ 5 54:48 ~ 55:34
+'''
+
+def worker():
+    """대기열에서 작업을 꺼내 순서대로 실행 (한 번에 하나씩만)"""
+    while True:
+        say, env_value, id_value, channel_id, slack_th = task_queue.get()
+        try:
+            # 순서 보장: 큐에서 꺼낸 순서대로 실행
+            process_query(say, env_value, id_value, channel_id, slack_th)
+        finally:
+            task_queue.task_done()
+
+
+# 단일 워커 스레드만 실행
+threading.Thread(target=worker, daemon=True).start()
+
+
 @app.command("/echo")
 def handle_echo(ack, say, command):
     ack()
@@ -34,12 +57,20 @@ def handle_echo(ack, say, command):
         slack_th = say(channel=channel_id, text=f"env={env_value} id={id_value}")
 
         say(channel=channel_id, text=f"📅 현재 시각: {timestamp()}", thread_ts=slack_th["ts"])
-        threading.Thread(
-            target=process_query,
-            args=(say, env_value, id_value, channel_id, slack_th)
-        ).start()
+
+        # 큐에 작업 추가
+        task_queue.put((say, env_value, id_value, channel_id, slack_th))
+
+        # 현재 큐 길이 확인 → 몇 번째 대기자인지 알려줌
+        position = task_queue.qsize()
+        if position > 0:
+            say(
+                channel=channel_id,
+                text=f"⌛ 현재 {position}번째 대기 중입니다.",
+                thread_ts=slack_th["ts"]
+            )
     else:
-        say(channel=command["channel_id"], text="⚠️ 올바른 형식이 아닙니다.")
+        say(channel=channel_id, text="⚠️ 올바른 형식이 아닙니다.")
 
 
 # 소켓 모드 실행
@@ -49,9 +80,5 @@ if __name__ == "__main__":
         sys.exit(1)
     else:
         print("✅ main.py 실행 시작")
-        # 실제 프로그램 로직 작성
         handler = SocketModeHandler(app, SLACK_APP_TOKEN)
         handler.start()
-
-'''
-'''
