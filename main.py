@@ -19,18 +19,17 @@ app = App(token=SLACK_BOT_TOKEN)
 
 # /echo 명령어 처리
 @app.command("/echo")
-def handle_echo(ack, respond, command):
+def handle_echo(ack, say, command):
     ack()
-    text = command.get("text")  # 예: "result test id=123" 또는 "result prod id=123"
+    text = command.get("text")
 
-    # 정규식으로 env와 id 값 추출
     match = re.search(r"result\s+(test|prod)\s+id=(\d+)", text)
     if match:
         env_value = match.group(1)
         id_value = match.group(2)
-        respond(f"env={env_value} id={id_value}")
+        say(channel=command["channel_id"], text=f"env={env_value} id={id_value}")
     else:
-        respond("⚠️ 올바른 형식이 아닙니다. 예: /echo result test id=123 또는 /echo result prod id=123")
+        say(channel=command["channel_id"], text="⚠️ 올바른 형식이 아닙니다.")
 
 
 # 소켓 모드 실행
@@ -45,30 +44,4 @@ if __name__ == "__main__":
         handler.start()
 
 '''
-import psutil
-import os
-import sys
-
-def is_already_running():
-    current_pid = os.getpid()
-    current_name = os.path.basename(__file__)
-
-    for proc in psutil.process_iter(['pid', 'name', 'cmdline']):
-        try:
-            if proc.info['pid'] != current_pid:
-                cmdline = proc.info['cmdline']
-                if cmdline and current_name in cmdline:
-                    return True
-        except (psutil.NoSuchProcess, psutil.AccessDenied):
-            continue
-    return False
-
-if __name__ == "__main__":
-    if is_already_running():
-        print("⚠️ main.py가 이미 실행 중입니다. 중복 실행을 차단합니다.")
-        sys.exit(1)
-    else:
-        print("✅ main.py 실행 시작")
-        # 여기에 실제 프로그램 로직 작성
-
 '''
